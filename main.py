@@ -17,6 +17,14 @@ def get_expenses(category: str | None =  None):
         return [item for item in expenses_db if item.category.lower() == category.lower()]
     return expenses_db
 
+@app.get("/expenses/summary")
+def get_summary():
+    total_amount = sum(item.amount for item in expenses_db)
+    return {
+        "total_expenses": len(expenses_db),
+        "total_amount": total_amount
+    }
+
 @app.post("/expenses")
 def add_expense(expense: Expense):
     expenses_db.append(expense)
