@@ -27,3 +27,11 @@ def delete_expense(expense_id: int):
             expenses_db.remove(item)
             return {"message": "Expense deleted"}
     raise HTTPException(status_code=404, detail="Expense not found")
+
+@app.put("/expenses/{expense_id}")
+def update_expense(expense_id: int, updated_expense: Expense):
+    for index, item in enumerate(expenses_db):
+        if item.id == expense_id:
+            expenses_db[index] = updated_expense
+            return updated_expense
+    raise HTTPException(status_code=404, detail="Expense not found")    
