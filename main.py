@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -19,3 +19,11 @@ def get_expenses():
 def add_expense(expense: Expense):
     expenses_db.append(expense)
     return expense
+
+@app.delete("/expenses/{expense_id}")
+def delete_expense(expense_id: int):
+    for item in expenses_db:
+        if item.id == expense_id:
+            expenses_db.remove(item)
+            return {"message": "Expense deleted"}
+    raise HTTPException(status_code=404, detail="Expense not found")
