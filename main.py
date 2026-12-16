@@ -1,18 +1,20 @@
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 app = FastAPI()
 
 class Expense(BaseModel):
     id: int
     title: str
-    amount: float
+    amount: float = Field(..., gt=0)
     category: str
 
 expenses_db = []
 
 @app.get("/expenses")
-def get_expenses():
+def get_expenses(category: str | None =  None):
+    if category:
+        return [item for item in expenses_db if item.category.lower() == category.lower()]
     return expenses_db
 
 @app.post("/expenses")
