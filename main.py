@@ -1,47 +1,71 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+import models
+from database import engine, SessionLocal
+
+models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 
-class Expense(BaseModel):
-    id: int
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+class ExpenseCreate(BaseModel):
     title: str
     amount: float = Field(..., gt=0)
     category: str
 
-expenses_db = []
+class Expense(ExpenseCreate):
+    id: int
 
-@app.get("/expenses")
-def get_expenses(category: str | None =  None):
+    class Config:
+        from_attributes = True
+
+@app.get("/expenses", response_model=list[Expense])
+def get_expenses(category: str | None =  None, db: Session = Depends(get_db)):
+    query = db.query(models.ExpenseDB)
     if category:
-        return [item for item in expenses_db if item.category.lower() == category.lower()]
-    return expenses_db
+        query = query.filter(models.ExpenseDB.category.ilike(category))
+    return query.all()
 
 @app.get("/expenses/summary")
-def get_summary():
-    total_amount = sum(item.amount for item in expenses_db)
+def get_summary(db: Session = Depends(get_db)):
+    expenses = db.query(models.ExpenseDB).all()
+    total_amount = sum(item.amount for item in expenses)
     return {
-        "total_expenses": len(expenses_db),
+        "total_expenses": len(expenses),
         "total_amount": total_amount
     }
 
-@app.post("/expenses")
-def add_expense(expense: Expense):
-    expenses_db.append(expense)
-    return expense
+@app.post("/expenses", response_model=Expense)
+def add_expense(expense: ExpenseCreate, db: Session = Depends(get_db)):
+    new_expense = models.ExpenseDB(**expense.model_dump())
+    db.add(new_expense)
+    db.commit()
+    db.refresh(new_expense)
+    return new_expense
 
 @app.delete("/expenses/{expense_id}")
-def delete_expense(expense_id: int):
-    for item in expenses_db:
-        if item.id == expense_id:
-            expenses_db.remove(item)
-            return {"message": "Expense deleted"}
-    raise HTTPException(status_code=404, detail="Expense not found")
+def delete_expense(expense_id: int, db: Session = Depends(get_db)):
+    expense = db.query(models.ExpenseDB).filter(models.ExpenseDB.id == expense_id).first()
+    if not expense:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    db.delete(expense)
+    db.commit()
+    return {"message": "Expense deleted"}
 
-@app.put("/expenses/{expense_id}")
-def update_expense(expense_id: int, updated_expense: Expense):
-    for index, item in enumerate(expenses_db):
-        if item.id == expense_id:
-            expenses_db[index] = updated_expense
-            return updated_expense
-    raise HTTPException(status_code=404, detail="Expense not found")    
+@app.put("/expenses/{expense_id}", response_model=Expense)
+def update_expense(expense_id: int, updated_expense: ExpenseCreate, db: Session = Depends(get_db)):
+    expense = db.query(models.ExpenseDB).filter(models.ExpenseDB.id == expense_id).first()
+    if not expense:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    for key, value in updated_expense.model_dump().items():
+        setattr(expense, key, value)
+    db.commit()
+    db.refresh(expense)
+    return expense
